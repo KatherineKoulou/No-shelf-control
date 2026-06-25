@@ -481,27 +481,78 @@ window.NSC = (function () {
   function loadMembers() { return membersCache.map(m => ({ ...m, answers: { ...(m.answers || {}) } })); }
   function memberQuestions() { return MEMBER_QUESTIONS.slice(); }
 
-  /* ---------- Writes (async, fire and forget for callers) ---------- */
-  function saveBooks(books) {
-    if (!db) return Promise.reject(new Error('NSC not initialized — call NSC.init() first.'));
+  /* ---------- Writes (per-document, resilient) ----------
+     Each document is written individually so a single bad doc (e.g. an
+     oversized cover) cannot take down the entire collection's writes. Failures
+     are surfaced via a thrown error that lists every document that failed. */
+  async function saveBooks(books) {
+    if (!db) throw new Error('NSC not initialized — call NSC.init() first.');
     const newIds = new Set(books.map(b => b.id));
-    const batch = db.batch();
-    books.forEach(b => batch.set(booksCol.doc(b.id), stripUndefined(b)));
-    booksCache.forEach(b => { if (!newIds.has(b.id)) batch.delete(booksCol.doc(b.id)); });
-    return batch.commit().catch(e => { console.error('saveBooks failed:', e); throw e; });
+    const toDelete = booksCache.filter(b => !newIds.has(b.id));
+
+    const writeResults = await Promise.allSettled(
+      books.map(b => booksCol.doc(b.id).set(stripUndefined(b)))
+    );
+    const deleteResults = await Promise.allSettled(
+      toDelete.map(b => booksCol.doc(b.id).delete())
+    );
+
+    const failures = [
+      ...writeResults.map((r, i) => r.status === 'rejected' ? { kind: 'write', book: books[i], error: r.reason } : null),
+      ...deleteResults.map((r, i) => r.status === 'rejected' ? { kind: 'delete', book: toDelete[i], error: r.reason } : null)
+    ].filter(Boolean);
+
+    if (failures.length) reportSaveFailures('books', failures);
   }
-  function saveTbr(rows) {
-    if (!db) return Promise.reject(new Error('NSC not initialized — call NSC.init() first.'));
+
+  async function saveTbr(rows) {
+    if (!db) throw new Error('NSC not initialized — call NSC.init() first.');
     const newIds = new Set(rows.map(r => r.id));
-    const batch = db.batch();
-    rows.forEach(r => batch.set(tbrCol.doc(r.id), stripUndefined(r)));
-    tbrCache.forEach(r => { if (!newIds.has(r.id)) batch.delete(tbrCol.doc(r.id)); });
-    return batch.commit().catch(e => { console.error('saveTbr failed:', e); throw e; });
+    const toDelete = tbrCache.filter(r => !newIds.has(r.id));
+
+    const writeResults = await Promise.allSettled(
+      rows.map(r => tbrCol.doc(r.id).set(stripUndefined(r)))
+    );
+    const deleteResults = await Promise.allSettled(
+      toDelete.map(r => tbrCol.doc(r.id).delete())
+    );
+
+    const failures = [
+      ...writeResults.map((r, i) => r.status === 'rejected' ? { kind: 'write', book: rows[i], error: r.reason } : null),
+      ...deleteResults.map((r, i) => r.status === 'rejected' ? { kind: 'delete', book: toDelete[i], error: r.reason } : null)
+    ].filter(Boolean);
+
+    if (failures.length) reportSaveFailures('tbr', failures);
   }
+
+  function saveBook(book) {
+    if (!db) return Promise.reject(new Error('NSC not initialized'));
+    return booksCol.doc(book.id).set(stripUndefined(book))
+      .catch(e => { reportSaveFailures('books', [{ kind: 'write', book, error: e }]); throw e; });
+  }
+
   function saveMember(member) {
-    if (!db) return Promise.reject(new Error('NSC not initialized — call NSC.init() first.'));
+    if (!db) return Promise.reject(new Error('NSC not initialized'));
     return membersCol.doc(member.id).set(stripUndefined(member))
-      .catch(e => { console.error('saveMember failed:', e); throw e; });
+      .catch(e => {
+        console.error(`Failed to save member "${member.name || member.id}":`, e);
+        try { alert(`Could not save ${member.name || 'member'}: ${e.message}`); } catch (_) {}
+        throw e;
+      });
+  }
+
+  function reportSaveFailures(collection, failures) {
+    failures.forEach(f => {
+      const title = f.book.title || f.book.name || f.book.id;
+      console.error(`[${collection}] ${f.kind} failed for "${title}":`, f.error);
+    });
+    const titles = failures.map(f => `"${f.book.title || f.book.name || f.book.id}"`).join(', ');
+    const head = failures.length === 1
+      ? `Could not save ${titles}.`
+      : `${failures.length} items failed to save: ${titles}.`;
+    const detail = failures[0].error && failures[0].error.message ? `\n\nReason: ${failures[0].error.message}` : '';
+    try { alert(`⚠️ ${head}${detail}\n\nOther changes were saved. Check the Console for full details.`); } catch (_) {}
+    throw new Error(head);
   }
   function resetAll() {
     // Wipe everything and re-seed from INITIAL_*. Useful for testing.
@@ -617,7 +668,7 @@ window.NSC = (function () {
   return {
     MEMBERS, MEMBER_LABELS,
     init, onChange,
-    loadBooks, saveBooks, loadTbr, saveTbr, resetAll,
+    loadBooks, saveBooks, saveBook, loadTbr, saveTbr, resetAll,
     loadMembers, saveMember, memberQuestions, memberList, numberToWord,
     avgRating, coverPath, formatDate, formatMonthYear, yearOf, isUpcoming,
     bookCoverHTML, escapeHtml, slugify
