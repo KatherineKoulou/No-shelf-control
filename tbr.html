@@ -176,7 +176,8 @@
   let sortDir = 'asc';    // 'asc' or 'desc'
   const NUMERIC_FIELDS = new Set(['pages', 'goodreads']);
 
-  function persist() { NSC.saveTbr(rows); }
+  // Legacy — kept as a shim; individual add/edit/delete now go through per-doc helpers.
+  function persist() { return NSC.saveTbr(rows); }
 
   function applySorting(arr) {
     if (!sortField) return arr;
@@ -276,13 +277,10 @@
       });
     });
     tbody.querySelectorAll('.delete-btn').forEach(btn => {
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         const id = btn.closest('tr').dataset.id;
         if (!confirm('Delete this nomination?')) return;
-        rows = rows.filter(r => r.id !== id);
-        persist();
-        renderFilters();
-        renderRows();
+        try { await NSC.deleteTbrRow(id); } catch (err) { /* alert shown */ }
       });
     });
   }
@@ -446,8 +444,8 @@
     if (file) handleTbrCoverFile(file);
   });
 
-  // Form submit — create or update
-  document.getElementById('tbr-form').addEventListener('submit', (e) => {
+  // Form submit — write ONLY the one row (per-doc), never touch other members' data
+  document.getElementById('tbr-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const data = {
       title:     document.getElementById('tbr-title-input').value.trim(),
@@ -458,24 +456,29 @@
       member:    document.getElementById('tbr-member-input').value
     };
 
+    let rowToSave;
     if (editingTbrId) {
-      const idx = rows.findIndex(r => r.id === editingTbrId);
-      if (idx >= 0) {
-        rows[idx] = { ...rows[idx], ...data };
-        if (tbrCoverState) rows[idx].cover = tbrCoverState;
-        else delete rows[idx].cover;
+      // Start from the freshest cache so we don't stomp concurrent edits
+      const existing = NSC.loadTbr().find(r => r.id === editingTbrId);
+      if (!existing) {
+        alert('This nomination was deleted while you were editing.');
+        document.getElementById('tbr-modal').classList.remove('open');
+        editingTbrId = null;
+        return;
       }
+      rowToSave = { ...existing, ...data };
+      if (tbrCoverState) rowToSave.cover = tbrCoverState;
+      else delete rowToSave.cover;
     } else {
-      const newRow = { id: 'tbr-' + Date.now(), ...data };
-      if (tbrCoverState) newRow.cover = tbrCoverState;
-      rows.push(newRow);
+      rowToSave = { id: 'tbr-' + Date.now(), ...data };
+      if (tbrCoverState) rowToSave.cover = tbrCoverState;
     }
 
-    persist();
-    document.getElementById('tbr-modal').classList.remove('open');
-    editingTbrId = null;
-    renderFilters();
-    renderRows();
+    try {
+      await NSC.saveTbrRow(rowToSave);
+      document.getElementById('tbr-modal').classList.remove('open');
+      editingTbrId = null;
+    } catch (err) { /* alert shown */ }
   });
 
   document.getElementById('tbr-close').addEventListener('click', () => document.getElementById('tbr-modal').classList.remove('open'));
@@ -734,11 +737,11 @@
     confirmYesBtn.innerHTML = 'Saving…';
 
     try {
-      // 1) Add to the books collection as the next read.
+      // 1) Add to the books collection as the next read (per-doc write, safe under concurrency).
       //    Date and Where intentionally left blank — the user fills these in
       //    when the meeting is scheduled. They flow from All Reads to Shelf
       //    automatically because both pages read the same `books` collection.
-      const freshBooks = NSC.loadBooks();
+      const bookCount = NSC.loadBooks().length;
       const newBook = {
         id: 'b-' + Date.now(),
         slug: NSC.slugify(w.title),
@@ -750,17 +753,15 @@
         location: null,
         goodreads: w.goodreads,
         ratings: {},
-        coverClass: 'cover-' + (1 + (freshBooks.length % 8)),
+        coverClass: 'cover-' + (1 + (bookCount % 8)),
         coverEmblem: w.genre || 'Next Read',
         questions: []
       };
       if (w.cover) newBook.cover = w.cover;
-      freshBooks.push(newBook);
-      await NSC.saveBooks(freshBooks);
+      await NSC.saveBook(newBook);
 
-      // 2) Remove the chosen book from the TBR list
-      const freshTbr = NSC.loadTbr().filter(r => r.id !== w.id);
-      await NSC.saveTbr(freshTbr);
+      // 2) Remove the chosen book from the TBR list (per-doc delete)
+      await NSC.deleteTbrRow(w.id);
 
       // 3) Confirmation + close
       document.getElementById('wheel-confirm').innerHTML = `

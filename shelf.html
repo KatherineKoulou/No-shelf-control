@@ -237,12 +237,12 @@
       document.getElementById('detail-modal').classList.remove('open');
       openEdit(b.id);
     });
-    document.querySelector('[data-delete-id]').addEventListener('click', () => {
+    document.querySelector('[data-delete-id]').addEventListener('click', async () => {
       if (!confirm(`Remove "${b.title}" from the shelf?`)) return;
-      books = books.filter(x => x.id !== b.id);
-      NSC.saveBooks(books);
-      document.getElementById('detail-modal').classList.remove('open');
-      rerender();
+      try {
+        await NSC.deleteBook(b.id);
+        document.getElementById('detail-modal').classList.remove('open');
+      } catch (err) { /* alert shown */ }
     });
   }
 
@@ -436,8 +436,8 @@
     });
   });
 
-  // Submit add/edit form
-  document.getElementById('add-form').addEventListener('submit', (e) => {
+  // Submit add/edit form — per-document write so we never touch other members' data
+  document.getElementById('add-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = document.getElementById('f-title').value.trim();
     const author = document.getElementById('f-author').value.trim();
@@ -453,38 +453,41 @@
       }))
       .filter(q => q.theme || q.text);
 
+    let bookToSave;
     if (editingId) {
-      // EDIT MODE: update the existing book
-      const idx = books.findIndex(x => x.id === editingId);
-      if (idx >= 0) {
-        const existing = books[idx];
-        books[idx] = {
-          ...existing,
-          title, author, genre, pages, goodreads, date, location, questions,
-          slug: NSC.slugify(title),
-          coverEmblem: existing.coverEmblem || genre,
-          ...(coverDataURL ? { cover: coverDataURL } : {})
-        };
+      // Start from the freshest copy in Firestore cache
+      const existing = NSC.loadBooks().find(x => x.id === editingId);
+      if (!existing) {
+        alert('This book was deleted while you were editing.');
+        document.getElementById('add-modal').classList.remove('open');
+        editingId = null;
+        return;
       }
+      bookToSave = {
+        ...existing,
+        title, author, genre, pages, goodreads, date, location, questions,
+        slug: NSC.slugify(title),
+        coverEmblem: existing.coverEmblem || genre,
+        ...(coverDataURL ? { cover: coverDataURL } : {})
+      };
     } else {
-      // ADD MODE: create new book
-      const newBook = {
+      bookToSave = {
         id: 'b-' + Date.now(),
         slug: NSC.slugify(title),
         title, author, genre, pages, date, location, goodreads,
-        ratings: { joanna: null, kat: null, lexey: null, mazhar: null, meesh: null, zyrian: null },
+        ratings: {},
         coverClass: 'cover-' + (1 + (books.length % 8)),
         coverEmblem: genre,
         questions
       };
-      if (coverDataURL) newBook.cover = coverDataURL;
-      books.push(newBook);
+      if (coverDataURL) bookToSave.cover = coverDataURL;
     }
 
-    NSC.saveBooks(books);
-    document.getElementById('add-modal').classList.remove('open');
-    editingId = null;
-    rerender();
+    try {
+      await NSC.saveBook(bookToSave);
+      document.getElementById('add-modal').classList.remove('open');
+      editingId = null;
+    } catch (err) { /* alert shown */ }
   });
 
   rerender();

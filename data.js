@@ -530,6 +530,23 @@ window.NSC = (function () {
     return booksCol.doc(book.id).set(stripUndefined(book))
       .catch(e => { reportSaveFailures('books', [{ kind: 'write', book, error: e }]); throw e; });
   }
+  function deleteBook(id) {
+    if (!db) return Promise.reject(new Error('NSC not initialized'));
+    const cached = booksCache.find(b => b.id === id) || { id };
+    return booksCol.doc(id).delete()
+      .catch(e => { reportSaveFailures('books', [{ kind: 'delete', book: cached, error: e }]); throw e; });
+  }
+  function saveTbrRow(row) {
+    if (!db) return Promise.reject(new Error('NSC not initialized'));
+    return tbrCol.doc(row.id).set(stripUndefined(row))
+      .catch(e => { reportSaveFailures('tbr', [{ kind: 'write', book: row, error: e }]); throw e; });
+  }
+  function deleteTbrRow(id) {
+    if (!db) return Promise.reject(new Error('NSC not initialized'));
+    const cached = tbrCache.find(r => r.id === id) || { id };
+    return tbrCol.doc(id).delete()
+      .catch(e => { reportSaveFailures('tbr', [{ kind: 'delete', book: cached, error: e }]); throw e; });
+  }
 
   function saveMember(member) {
     if (!db) return Promise.reject(new Error('NSC not initialized'));
@@ -668,7 +685,8 @@ window.NSC = (function () {
   return {
     MEMBERS, MEMBER_LABELS,
     init, onChange,
-    loadBooks, saveBooks, saveBook, loadTbr, saveTbr, resetAll,
+    loadBooks, saveBooks, saveBook, deleteBook,
+    loadTbr, saveTbr, saveTbrRow, deleteTbrRow, resetAll,
     loadMembers, saveMember, memberQuestions, memberList, numberToWord,
     avgRating, coverPath, formatDate, formatMonthYear, yearOf, isUpcoming,
     bookCoverHTML, escapeHtml, slugify

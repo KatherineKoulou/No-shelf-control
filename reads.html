@@ -248,15 +248,13 @@
       td.addEventListener('click', () => makeReadEditable(td));
     });
     tbody.querySelectorAll('.row-delete').forEach(btn => {
-      btn.addEventListener('click', (e) => {
+      btn.addEventListener('click', async (e) => {
         e.stopPropagation();
         const id = btn.dataset.id;
         const b = books.find(x => x.id === id);
         if (!b) return;
         if (!confirm(`Delete "${b.title}" from the archive?`)) return;
-        books = books.filter(x => x.id !== id);
-        NSC.saveBooks(books);
-        rerender();
+        try { await NSC.deleteBook(id); } catch (err) { /* alert shown */ }
       });
     });
   }
@@ -291,43 +289,52 @@
     sel.removeAllRanges();
     sel.addRange(range);
 
-    function commit() {
+    async function commit() {
       td.setAttribute('contenteditable', 'false');
       td.dataset.editing = '';
       const valStr = td.textContent.trim();
 
+      // Always start from the FRESH cache so we don't overwrite concurrent edits
+      const fresh = NSC.loadBooks().find(b => b.id === id);
+      if (!fresh) {
+        alert('This book was just deleted by another member. Your edit was discarded.');
+        rerender();
+        return;
+      }
+
       if (field.startsWith('ratings.')) {
         const m = field.split('.')[1];
-        row.ratings = row.ratings || { joanna: null, kat: null, lexey: null, mazhar: null, meesh: null, zyrian: null };
+        fresh.ratings = fresh.ratings || {};
         if (valStr === '' || valStr === '—' || valStr === '-') {
-          row.ratings[m] = null;
+          fresh.ratings[m] = null;
         } else {
           const n = parseFloat(valStr);
-          row.ratings[m] = isNaN(n) ? null : Math.max(0, Math.min(5, n));
+          fresh.ratings[m] = isNaN(n) ? null : Math.max(0, Math.min(5, n));
         }
       } else if (field === 'pages') {
-        row[field] = parseInt(valStr, 10) || 0;
+        fresh[field] = parseInt(valStr, 10) || 0;
       } else if (field === 'goodreads') {
         const n = parseFloat(valStr);
-        row[field] = isNaN(n) ? row[field] : Math.max(0, Math.min(5, n));
+        fresh[field] = isNaN(n) ? fresh[field] : Math.max(0, Math.min(5, n));
       } else if (field === 'date') {
-        // Accept ISO (yyyy-mm-dd) or human-readable ("May 19, 2026", "5/19/2026", etc.)
         let parsed = new Date(valStr + 'T00:00:00');
         if (isNaN(parsed.getTime())) parsed = new Date(valStr);
         if (!isNaN(parsed.getTime())) {
           const y = parsed.getFullYear();
           const m = String(parsed.getMonth() + 1).padStart(2, '0');
           const d = String(parsed.getDate()).padStart(2, '0');
-          row[field] = `${y}-${m}-${d}`;
+          fresh[field] = `${y}-${m}-${d}`;
         } else {
           alert('Could not parse date: ' + valStr + '\nTry formats like "May 19, 2026" or "2026-05-19".');
+          rerender();
+          return;
         }
       } else {
-        row[field] = valStr;
+        fresh[field] = valStr;
       }
 
-      NSC.saveBooks(books);
-      rerender();
+      try { await NSC.saveBook(fresh); }
+      catch (e) { /* alert shown by data.js */ }
     }
 
     td.addEventListener('blur', commit, { once: true });
@@ -369,8 +376,7 @@
     const clamped = Math.max(0, Math.min(5, rating));
 
     // Always use the freshest cache (other members may have edited just now)
-    const freshBooks = NSC.loadBooks();
-    const book = freshBooks.find(b => b.id === bookId);
+    const book = NSC.loadBooks().find(b => b.id === bookId);
     if (!book) {
       result.textContent = 'Couldn\'t find that book — try refreshing the page.';
       result.style.color = 'var(--red-deep)';
@@ -385,7 +391,7 @@
     result.style.color = 'var(--mauve)';
 
     try {
-      await NSC.saveBooks(freshBooks);
+      await NSC.saveBook(book);
       result.textContent = `Saved! ${reviewerName} rated "${book.title}" ${clamped}/5.`;
       result.style.color = 'var(--red-primary)';
       e.target.reset();
@@ -537,7 +543,7 @@
   document.getElementById('add-modal-cancel').addEventListener('click', () => modal.classList.remove('open'));
   modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.remove('open'); });
 
-  document.getElementById('add-read-form').addEventListener('submit', (e) => {
+  document.getElementById('add-read-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const title = document.getElementById('new-title').value.trim();
     const author = document.getElementById('new-author').value.trim();
@@ -551,16 +557,16 @@
     const newBook = {
       id: 'b-' + Date.now(),
       slug, title, author, genre, pages, date, location, goodreads,
-      ratings: { joanna: null, kat: null, lexey: null, mazhar: null, meesh: null, zyrian: null },
+      ratings: {},
       coverClass: 'cover-' + (1 + (books.length % 8)),
       coverEmblem: genre,
       questions: []
     };
-    books.push(newBook);
-    NSC.saveBooks(books);
-    modal.classList.remove('open');
-    e.target.reset();
-    rerender();
+    try {
+      await NSC.saveBook(newBook);
+      modal.classList.remove('open');
+      e.target.reset();
+    } catch (err) { /* alert shown */ }
   });
 
   rerender();
