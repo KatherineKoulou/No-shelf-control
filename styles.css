@@ -772,6 +772,25 @@ table.reads-table { width: 100%; border-collapse: separate; border-spacing: 0; m
 .reads-table .gr-cell { font-weight: 700; color: var(--mauve); text-align: center; min-width: 70px; }
 .reads-table .genre-cell { white-space: nowrap; min-width: 130px; }
 .reads-table .avg-cell { font-weight: 800; color: var(--red-deep); text-align: center; font-family: 'Playfair Display', serif; font-size: 1.05rem; min-width: 80px; }
+/* Freeze the first column (Book title) so it stays visible during horizontal scroll.
+   Header cell needs the highest z-index so the top-left corner sits above both the
+   sticky header row AND the sticky first column. */
+.reads-table thead th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 4;
+  box-shadow: 2px 0 4px -2px rgba(0, 0, 0, 0.25);
+}
+.reads-table tbody td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--cream);
+  box-shadow: 2px 0 4px -2px rgba(150, 41, 38, 0.12);
+}
+.reads-table tbody tr:hover td:first-child { background: var(--blush-soft); }
+.reads-table tbody tr.upcoming td:first-child { background: var(--blush-soft); }
+
 .reads-table tbody td.editable { cursor: pointer; }
 .reads-table tbody td.editable:hover { background: var(--blush-soft); box-shadow: inset 0 0 0 1px rgba(183, 59, 54, 0.18); }
 .reads-table tbody td[contenteditable="true"] {
