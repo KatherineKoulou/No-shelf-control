@@ -177,8 +177,24 @@
   // Featured: Primary + Secondary pick take priority. If neither is labeled,
   // fall back to undated books > nearest future > most recent.
   const now = Date.now();
-  const primary = books.find(b => b.pickType === 'primary');
-  const secondary = books.find(b => b.pickType === 'secondary');
+
+  // Among all books flagged with a given pickType, select the "latest" one.
+  // Latest means: undated (just chosen, meeting not yet scheduled) ranks ahead
+  // of any dated book; among dated books, newest meeting date wins.
+  function findLatestPick(allBooks, type) {
+    const candidates = allBooks.filter(b => b.pickType === type);
+    if (!candidates.length) return null;
+    candidates.sort((a, b) => {
+      if (!a.date && !b.date) return String(b.id).localeCompare(String(a.id));
+      if (!a.date) return -1;
+      if (!b.date) return 1;
+      return b.date.localeCompare(a.date);
+    });
+    return candidates[0];
+  }
+
+  const primary = findLatestPick(books, 'primary');
+  const secondary = findLatestPick(books, 'secondary');
   const undated = books.filter(b => !b.date && !b.pickType)
                        .sort((a,b) => String(b.id).localeCompare(String(a.id)));
   const future = books.filter(b => b.date && new Date(b.date+'T00:00:00').getTime() >= now)
