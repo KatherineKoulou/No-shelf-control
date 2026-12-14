@@ -211,13 +211,51 @@
       </div>`;
   }
 
+  function renderDualPickCard(book, labelText) {
+    return `
+      <div class="dual-pick-card">
+        <span class="pick-badge pick-${book.pickType}">${labelText}</span>
+        ${NSC.bookCoverHTML(book)}
+        <div class="dual-pick-book-title">${NSC.escapeHtml(book.title)}</div>
+        <div class="dual-pick-book-author">by ${NSC.escapeHtml(book.author)}</div>
+        <div class="dual-pick-meta">
+          <div><strong>Genre</strong>${NSC.escapeHtml(book.genre)}</div>
+          <div><strong>Pages</strong>${book.pages}</div>
+          <div><strong>Goodreads</strong>${book.goodreads}</div>
+        </div>
+      </div>`;
+  }
+
+  function renderDualPickBlock(primary, secondary) {
+    // Shared header pulls from whichever book has date/location set (primary preferred)
+    const source = primary || secondary;
+    const dateDisplay = source.date ? NSC.formatDate(source.date) : 'Date TBD';
+    const locationDisplay = source.location ? NSC.escapeHtml(source.location) : 'Location TBD';
+    const isUp = !source.date || NSC.isUpcoming(source);
+    const label = isUp ? 'Upcoming' : 'Currently Reading';
+
+    const cards = [];
+    if (primary) cards.push(renderDualPickCard(primary, 'Primary Pick'));
+    if (secondary) cards.push(renderDualPickCard(secondary, 'Secondary Pick'));
+
+    return `
+      <div class="featured dual-pick">
+        <div class="dual-pick-header">
+          <div class="featured-eyebrow">${label} · ${dateDisplay} · ${locationDisplay}</div>
+          <div class="dual-pick-subtitle">Two reads this cycle — the main pick and the side read.</div>
+        </div>
+        <div class="dual-pick-grid">
+          ${cards.join('')}
+        </div>
+        <div class="dual-pick-footer">
+          <a class="btn btn-ghost" href="shelf.html"><span class="btn-icon-arrow">»</span> Preview Discussion Questions</a>
+        </div>
+      </div>`;
+  }
+
   const fEl = document.getElementById('featured-read');
   if (primary || secondary) {
-    // Render whichever picks are set, stacked vertically
-    const cards = [];
-    if (primary) cards.push(renderFeaturedCard(primary));
-    if (secondary) cards.push(renderFeaturedCard(secondary));
-    fEl.innerHTML = cards.join('<div style="height: 1.5rem;"></div>');
+    fEl.innerHTML = renderDualPickBlock(primary, secondary);
   } else {
     const featured = undated[0] || future[0] || past[0];
     if (featured) fEl.innerHTML = renderFeaturedCard(featured);

@@ -1517,6 +1517,117 @@ table.reads-table { width: 100%; border-collapse: separate; border-spacing: 0; m
   margin-bottom: 0.6rem;
 }
 
+/* Dual-pick featured layout — two books side by side with a shared header */
+.featured.dual-pick {
+  display: block;
+  padding: 2.5rem;
+}
+.dual-pick-header {
+  text-align: center;
+  margin-bottom: 1.75rem;
+  padding-bottom: 1.5rem;
+  border-bottom: 1px dashed var(--dark-border);
+}
+.dual-pick-header .featured-eyebrow {
+  margin-bottom: 0.4rem;
+}
+.dual-pick-header .dual-pick-subtitle {
+  font-family: 'Playfair Display', serif;
+  font-style: italic;
+  color: var(--dark-text-soft);
+  font-size: 1.05rem;
+}
+.dual-pick-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 1.75rem;
+  align-items: start;
+}
+.dual-pick-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--dark-border);
+  border-radius: 14px;
+  padding: 1.5rem 1.25rem 1.5rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  text-align: center;
+  position: relative;
+  transition: border-color 0.2s, transform 0.2s;
+}
+.dual-pick-card:hover {
+  border-color: var(--pink-medium);
+  transform: translateY(-2px);
+}
+.dual-pick-card .pick-badge {
+  margin-bottom: 0.25rem;
+}
+.dual-pick-card .book-cover {
+  max-width: 150px;
+  width: 100%;
+  border-radius: 6px;
+  margin: 0.25rem 0;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+}
+.dual-pick-book-title {
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 1.35rem;
+  line-height: 1.15;
+  color: var(--dark-text);
+  letter-spacing: -0.015em;
+  margin-top: 0.25rem;
+}
+.dual-pick-book-author {
+  font-family: 'Playfair Display', serif;
+  font-style: italic;
+  color: var(--dark-text-soft);
+  font-size: 1rem;
+  margin-top: -0.25rem;
+}
+.dual-pick-meta {
+  display: flex;
+  justify-content: center;
+  gap: 1.25rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+  width: 100%;
+}
+.dual-pick-meta div {
+  font-size: 0.82rem;
+  color: var(--dark-text);
+}
+.dual-pick-meta div strong {
+  display: block;
+  font-size: 0.6rem;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--dark-text-mute);
+  margin-bottom: 0.25rem;
+  font-weight: 600;
+}
+.dual-pick-footer {
+  margin-top: 1.75rem;
+  text-align: center;
+  padding-top: 1.25rem;
+  border-top: 1px dashed var(--dark-border);
+}
+
+@media (max-width: 720px) {
+  .featured.dual-pick {
+    padding: 1.75rem 1.25rem;
+  }
+  .dual-pick-grid {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+  .dual-pick-header {
+    margin-bottom: 1.25rem;
+    padding-bottom: 1rem;
+  }
+}
+
 /* =============================================================
    Wheel filter + result actions
    ============================================================= */
