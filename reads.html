@@ -212,7 +212,14 @@
     const tbody = document.getElementById('reads-tbody');
     const ml = NSC.memberList();
     // newest first
-    const sorted = books.slice().sort((a,b)=> b.date.localeCompare(a.date));
+    const sorted = books.slice().sort((a,b) => {
+      // Undated books (newly chosen "next reads") sort to the top,
+      // then dated books newest-first.
+      if (!a.date && !b.date) return 0;
+      if (!a.date) return -1;
+      if (!b.date) return 1;
+      return b.date.localeCompare(a.date);
+    });
     document.getElementById('reads-count').textContent = `· ${books.length} books`;
 
     tbody.innerHTML = sorted.map(b => {
@@ -351,8 +358,12 @@
   function renderBookSelect() {
     const sel = document.getElementById('book-select');
     sel.innerHTML = '<option value="">Select…</option>' +
-      books.slice().sort((a,b)=> b.date.localeCompare(a.date))
-        .map(b => `<option value="${NSC.escapeHtml(b.id)}">${NSC.escapeHtml(b.title)} — ${NSC.escapeHtml(b.author)}</option>`).join('');
+      books.slice().sort((a,b) => {
+        if (!a.date && !b.date) return 0;
+        if (!a.date) return -1;
+        if (!b.date) return 1;
+        return b.date.localeCompare(a.date);
+      }).map(b => `<option value="${NSC.escapeHtml(b.id)}">${NSC.escapeHtml(b.title)} — ${NSC.escapeHtml(b.author)}</option>`).join('');
   }
 
   // Submit-a-Review form: writes the rating into book.ratings.<memberId> in Firestore.

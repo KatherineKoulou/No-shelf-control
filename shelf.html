@@ -150,7 +150,12 @@
 
     root.innerHTML = years.map((year, idx) => {
       // sort within year newest first
-      const list = byYear[year].slice().sort((a,b)=> b.date.localeCompare(a.date));
+      const list = byYear[year].slice().sort((a,b) => {
+        if (!a.date && !b.date) return 0;
+        if (!a.date) return -1;
+        if (!b.date) return 1;
+        return b.date.localeCompare(a.date);
+      });
       const id = `shelf-${year}`;
       const themeClass = idx % 2 === 0 ? 'section-mid' : 'section-light';
       return `
