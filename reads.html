@@ -186,6 +186,7 @@
     ).join('');
     document.getElementById('reads-thead-row').innerHTML = `
       <th>Book</th>
+      <th class="center">Pick</th>
       <th>Author</th>
       <th>Genre</th>
       <th class="center">Pages</th>
@@ -232,9 +233,13 @@
           ? `<td class="rating-cell empty editable" data-id="${b.id}" data-field="ratings.${m.id}">—</td>`
           : `<td class="rating-cell editable" data-id="${b.id}" data-field="ratings.${m.id}">${v}</td>`;
       }).join('');
+      const pickType = b.pickType || '';
+      const pickLabel = pickType === 'primary' ? 'Primary' : pickType === 'secondary' ? 'Secondary' : '—';
+      const pickClass = pickType ? `pick-${pickType}` : 'pick-none';
       return `
         <tr class="${upcoming ? 'upcoming' : ''}" data-id="${b.id}">
           <td class="title-cell editable" data-id="${b.id}" data-field="title">${NSC.escapeHtml(b.title)}</td>
+          <td class="pick-cell"><button class="pick-pill ${pickClass}" data-pick-id="${b.id}" title="Click to cycle: none → Primary → Secondary">${pickLabel}</button></td>
           <td class="author-cell editable" data-id="${b.id}" data-field="author">${NSC.escapeHtml(b.author)}</td>
           <td class="genre-cell editable" data-id="${b.id}" data-field="genre"><span class="tag tag-outline">${NSC.escapeHtml(b.genre)}</span></td>
           <td class="pages-cell center editable" data-id="${b.id}" data-field="pages">${b.pages}</td>
@@ -253,6 +258,18 @@
     // Wire up edit + delete
     tbody.querySelectorAll('td.editable').forEach(td => {
       td.addEventListener('click', () => makeReadEditable(td));
+    });
+    // Pick pill — click to cycle none → primary → secondary → none
+    tbody.querySelectorAll('.pick-pill').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const id = btn.dataset.pickId;
+        const fresh = NSC.loadBooks().find(x => x.id === id);
+        if (!fresh) return;
+        if (!fresh.pickType) fresh.pickType = 'primary';
+        else if (fresh.pickType === 'primary') fresh.pickType = 'secondary';
+        else delete fresh.pickType;
+        try { await NSC.saveBook(fresh); } catch (e) { /* alert shown */ }
+      });
     });
     tbody.querySelectorAll('.row-delete').forEach(btn => {
       btn.addEventListener('click', async (e) => {

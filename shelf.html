@@ -172,6 +172,7 @@
                 <div class="shelf-scroll" id="${id}">
                   ${list.map(b => `
                     <div class="shelf-item" data-id="${b.id}" tabindex="0" role="button" aria-label="Open ${NSC.escapeHtml(b.title)}">
+                      ${b.pickType ? `<span class="pick-badge pick-${b.pickType}">${b.pickType === 'primary' ? 'Primary' : 'Secondary'}</span>` : ''}
                       ${NSC.bookCoverHTML(b)}
                       <div class="shelf-caption">
                         <div class="book-title">${NSC.escapeHtml(b.title)}</div>
@@ -210,6 +211,7 @@
       <div class="modal-cover-row">
         ${NSC.bookCoverHTML(b)}
         <div class="modal-meta">
+          ${b.pickType ? `<span class="pick-badge pick-${b.pickType}">${b.pickType === 'primary' ? 'Primary Pick' : 'Secondary Pick'}</span>` : ''}
           <div class="meeting-line">${b.date ? NSC.formatDate(b.date) : 'Date TBD'} · ${b.location ? NSC.escapeHtml(b.location) : 'Location TBD'}</div>
           <h2>${NSC.escapeHtml(b.title)}</h2>
           <div class="modal-author">by ${NSC.escapeHtml(b.author)}</div>

@@ -174,37 +174,53 @@
   NSC.onChange(() => location.reload());
   const books = NSC.loadBooks();
 
-  // Featured: undated books (just-chosen next reads) > nearest future > most recent
+  // Featured: Primary + Secondary pick take priority. If neither is labeled,
+  // fall back to undated books > nearest future > most recent.
   const now = Date.now();
-  const undated = books.filter(b => !b.date)
-                       .sort((a,b) => String(b.id).localeCompare(String(a.id))); // newest id first
+  const primary = books.find(b => b.pickType === 'primary');
+  const secondary = books.find(b => b.pickType === 'secondary');
+  const undated = books.filter(b => !b.date && !b.pickType)
+                       .sort((a,b) => String(b.id).localeCompare(String(a.id)));
   const future = books.filter(b => b.date && new Date(b.date+'T00:00:00').getTime() >= now)
                       .sort((a,b) => a.date.localeCompare(b.date));
   const past = books.filter(b => b.date && new Date(b.date+'T00:00:00').getTime() < now)
                     .sort((a,b) => b.date.localeCompare(a.date));
-  const featured = undated[0] || future[0] || past[0];
 
-  const fEl = document.getElementById('featured-read');
-  if (featured) {
-    const isUp = !featured.date || NSC.isUpcoming(featured);
-    const dateDisplay = featured.date ? NSC.formatDate(featured.date) : 'Date TBD';
-    const locationDisplay = featured.location ? NSC.escapeHtml(featured.location) : '<em style="opacity:0.7;">TBD</em>';
-    fEl.innerHTML = `
+  function renderFeaturedCard(book, labelOverride) {
+    const isUp = !book.date || NSC.isUpcoming(book);
+    const dateDisplay = book.date ? NSC.formatDate(book.date) : 'Date TBD';
+    const locationDisplay = book.location ? NSC.escapeHtml(book.location) : '<em style="opacity:0.7;">TBD</em>';
+    const label = labelOverride || (isUp ? 'Upcoming' : 'Currently Reading');
+    const badge = book.pickType ? `<span class="pick-badge pick-${book.pickType}">${book.pickType === 'primary' ? 'Primary Pick' : 'Secondary Pick'}</span>` : '';
+    return `
       <div class="featured">
-        ${NSC.bookCoverHTML(featured)}
+        ${NSC.bookCoverHTML(book)}
         <div>
-          <div class="featured-eyebrow">${isUp ? 'Upcoming' : 'Currently Reading'} · ${dateDisplay}</div>
-          <h3 class="featured-title">${NSC.escapeHtml(featured.title)}</h3>
-          <div class="featured-author">by ${NSC.escapeHtml(featured.author)}</div>
+          ${badge}
+          <div class="featured-eyebrow">${label} · ${dateDisplay}</div>
+          <h3 class="featured-title">${NSC.escapeHtml(book.title)}</h3>
+          <div class="featured-author">by ${NSC.escapeHtml(book.author)}</div>
           <div class="featured-meta">
-            <div><strong>Genre</strong>${NSC.escapeHtml(featured.genre)}</div>
-            <div><strong>Pages</strong>${featured.pages}</div>
-            <div><strong>Goodreads</strong>${featured.goodreads}</div>
+            <div><strong>Genre</strong>${NSC.escapeHtml(book.genre)}</div>
+            <div><strong>Pages</strong>${book.pages}</div>
+            <div><strong>Goodreads</strong>${book.goodreads}</div>
             <div><strong>Where</strong>${locationDisplay}</div>
           </div>
           <a class="btn btn-ghost" href="shelf.html"><span class="btn-icon-arrow">»</span> Preview Questions</a>
         </div>
       </div>`;
+  }
+
+  const fEl = document.getElementById('featured-read');
+  if (primary || secondary) {
+    // Render whichever picks are set, stacked vertically
+    const cards = [];
+    if (primary) cards.push(renderFeaturedCard(primary));
+    if (secondary) cards.push(renderFeaturedCard(secondary));
+    fEl.innerHTML = cards.join('<div style="height: 1.5rem;"></div>');
+  } else {
+    const featured = undated[0] || future[0] || past[0];
+    if (featured) fEl.innerHTML = renderFeaturedCard(featured);
   }
 
   // Stats — all derived live from books and members data

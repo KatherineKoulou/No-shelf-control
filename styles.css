@@ -1437,6 +1437,87 @@ table.reads-table { width: 100%; border-collapse: separate; border-spacing: 0; m
 .site-footer .est { font-size: 0.7rem; letter-spacing: 0.35em; color: var(--rose-dust); margin-top: 0.5rem; }
 
 /* =============================================================
+   Primary / Secondary pick labels
+   ============================================================= */
+.pick-cell {
+  min-width: 100px;
+  text-align: center;
+}
+.pick-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.66rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  border: none;
+  transition: transform 0.15s, box-shadow 0.15s, filter 0.15s;
+  white-space: nowrap;
+}
+.pick-pill.pick-none {
+  background: var(--blush-soft);
+  color: var(--mauve);
+}
+.pick-pill.pick-primary {
+  background: var(--red-primary);
+  color: var(--white);
+  box-shadow: 0 2px 6px rgba(183, 59, 54, 0.25);
+}
+.pick-pill.pick-secondary {
+  background: var(--pink-medium);
+  color: var(--red-deep);
+  box-shadow: 0 2px 6px rgba(232, 166, 160, 0.3);
+}
+.pick-pill:hover { transform: scale(1.05); filter: brightness(1.05); }
+
+.pick-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.3rem 0.75rem;
+  border-radius: 999px;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.64rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  white-space: nowrap;
+}
+.pick-badge.pick-primary {
+  background: var(--red-primary);
+  color: var(--white);
+}
+.pick-badge.pick-secondary {
+  background: var(--pink-medium);
+  color: var(--red-deep);
+}
+
+/* Floating pick badge over shelf covers */
+.shelf-item .pick-badge {
+  position: absolute;
+  top: 0.55rem;
+  left: 0.55rem;
+  z-index: 5;
+  font-size: 0.58rem;
+  padding: 0.25rem 0.6rem;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+}
+
+/* Pick badge inside the Shelf detail modal */
+.modal-meta .pick-badge {
+  margin-bottom: 0.6rem;
+}
+
+/* On the Home page featured card */
+.featured .pick-badge {
+  margin-bottom: 0.6rem;
+}
+
+/* =============================================================
    Wheel filter + result actions
    ============================================================= */
 .wheel-filter-block {
