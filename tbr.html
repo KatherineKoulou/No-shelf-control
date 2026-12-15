@@ -120,30 +120,71 @@
     <div class="modal">
       <button class="modal-close" id="wheel-close" aria-label="Close">×</button>
       <h2 class="modal-title">Spin the <span class="accent">wheel</span></h2>
-      <div class="modal-sub">Let the universe (and a little JavaScript) pick the next book.</div>
+      <div class="modal-sub" id="wheel-modal-sub">Step 1 — the wheel picks whose nomination gets chosen.</div>
 
-      <div class="wheel-filter-block">
-        <div class="wheel-filter-label">Include nominations from:</div>
-        <div class="wheel-filter-chips" id="wheel-filter-chips"></div>
-      </div>
+      <!-- ============ PHASE 1: MEMBER WHEEL ============ -->
+      <div class="wheel-phase" id="phase-member">
+        <div class="wheel-filter-block">
+          <div class="wheel-filter-label">Include nominations from:</div>
+          <div class="wheel-filter-chips" id="wheel-filter-chips"></div>
+        </div>
 
-      <div class="wheel-container">
-        <div class="wheel-pointer"></div>
-        <canvas id="wheel-canvas"></canvas>
-      </div>
+        <div class="wheel-container">
+          <div class="wheel-pointer"></div>
+          <canvas id="wheel-canvas"></canvas>
+        </div>
 
-      <div class="wheel-result" id="wheel-result"></div>
-      <div class="wheel-confirm" id="wheel-confirm" style="display:none;">
-        <div class="wheel-confirm-q">Make this the next No Shelf Control read?</div>
-        <div class="wheel-confirm-actions">
-          <button class="btn btn-ghost" id="confirm-no" style="color: var(--blush-bg); border-color: var(--dark-border);">No, spin again</button>
-          <button class="btn btn-light" id="confirm-yes"><span class="btn-icon-arrow">»</span> Yes, set as next read</button>
+        <div class="wheel-result" id="member-result"></div>
+        <div class="wheel-confirm" id="member-confirm" style="display:none;">
+          <div class="wheel-confirm-q">Pick two books from <strong id="winner-member-name"></strong>?</div>
+          <div class="wheel-confirm-actions">
+            <button class="btn btn-ghost" id="member-back" style="color: var(--blush-bg); border-color: var(--dark-border);">Spin again</button>
+            <button class="btn btn-light" id="member-continue"><span class="btn-icon-arrow">»</span> Yes, pick their books</button>
+          </div>
+        </div>
+
+        <div class="modal-footer" style="justify-content: center;" id="member-actions">
+          <button class="btn btn-ghost" id="wheel-cancel" style="color: var(--blush-bg); border-color: var(--dark-border);">Close</button>
+          <button class="btn btn-light" id="spin-member-btn"><span class="btn-icon-arrow">↻</span> Spin for a Member</button>
         </div>
       </div>
 
-      <div class="modal-footer" style="justify-content: center;" id="wheel-actions">
-        <button class="btn btn-ghost" id="wheel-cancel" style="color: var(--blush-bg); border-color: var(--dark-border);">Close</button>
-        <button class="btn btn-light" id="spin-btn"><span class="btn-icon-arrow">↻</span> Spin</button>
+      <!-- ============ PHASE 2: BOOK WHEEL (spins twice) ============ -->
+      <div class="wheel-phase" id="phase-book" style="display:none;">
+        <div class="wheel-phase-header">
+          Picking books from <strong id="picking-for-member"></strong>'s nominations
+          <div class="pick-progress" id="pick-progress">Spin 1 of 2</div>
+        </div>
+
+        <div class="wheel-container">
+          <div class="wheel-pointer"></div>
+          <canvas id="wheel-canvas-book"></canvas>
+        </div>
+
+        <div class="wheel-result" id="book-result"></div>
+        <div class="picked-so-far" id="picked-so-far"></div>
+
+        <div class="modal-footer" style="justify-content: center;">
+          <button class="btn btn-ghost" id="book-back" style="color: var(--blush-bg); border-color: var(--dark-border);">Start over</button>
+          <button class="btn btn-light" id="spin-book-btn"><span class="btn-icon-arrow">↻</span> Spin for a Book</button>
+        </div>
+      </div>
+
+      <!-- ============ PHASE 3: DECISION (primary / secondary) ============ -->
+      <div class="wheel-phase" id="phase-decision" style="display:none;">
+        <div class="wheel-phase-header">
+          <strong id="decision-member"></strong>'s picks
+          <div class="pick-progress">Click a book to crown it the Primary read</div>
+        </div>
+
+        <div class="decision-cards" id="decision-cards"></div>
+
+        <div id="decision-status"></div>
+
+        <div class="modal-footer" style="justify-content: center;">
+          <button class="btn btn-ghost" id="decision-back" style="color: var(--blush-bg); border-color: var(--dark-border);">Start over</button>
+          <button class="btn btn-light" id="decision-confirm" disabled><span class="btn-icon-arrow">»</span> Confirm picks</button>
+        </div>
       </div>
     </div>
   </div>
@@ -176,8 +217,9 @@
   let sortDir = 'asc';    // 'asc' or 'desc'
   const NUMERIC_FIELDS = new Set(['pages', 'goodreads']);
 
-  // Legacy — kept as a shim; individual add/edit/delete now go through per-doc helpers.
-  function persist() { return NSC.saveTbr(rows); }
+  // Removed: the old persist() shim was unsafe — if ever called with a stale
+  // `rows` array, it previously could wipe other members' TBR entries. All
+  // add/edit/delete now go through per-doc NSC.saveTbrRow / NSC.deleteTbrRow.
 
   function applySorting(arr) {
     if (!sortField) return arr;
@@ -499,7 +541,10 @@
   renderRows();
 
   /* =========================================================
-     Spin the Wheel
+     Spin the Wheel — THREE-PHASE FLOW
+     Phase 1: Member wheel (whose nomination gets picked)
+     Phase 2: Book wheel, spins twice (which two of their books)
+     Phase 3: Decision (which is Primary, which is Secondary)
      ========================================================= */
   const SLICE_COLORS = ['#B73B36', '#A36868', '#C68580', '#E8A6A0', '#962926', '#C84441', '#F2C9C5', '#7C201D'];
   const TEXT_COLORS  = ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#2B2120', '#FFFFFF', '#FFFFFF', '#2B2120', '#FFFFFF'];
@@ -509,11 +554,14 @@
   let wheelRotation = 0;
   let wheelCanvas, wheelCtx;
   let isSpinning = false;
-  let wheelEnabledMembers = new Set(); // active nominator filter
-  let lastWinner = null;                // book object after a spin
+  let wheelEnabledMembers = new Set();
+  let wheelPhase = 'member';          // 'member' | 'book' | 'decision'
+  let selectedMember = null;          // winning member from phase 1
+  let picks = [];                     // book winners from phase 2 (max 2)
+  let decisionPrimaryIdx = null;      // 0 or 1 — which pick user flagged as Primary
 
-  function setupWheelCanvas() {
-    wheelCanvas = document.getElementById('wheel-canvas');
+  function setupWheelCanvas(canvasId) {
+    wheelCanvas = document.getElementById(canvasId || 'wheel-canvas');
     wheelCtx = wheelCanvas.getContext('2d');
     const dpr = window.devicePixelRatio || 1;
     wheelCanvas.style.width = WHEEL_SIZE + 'px';
@@ -593,35 +641,64 @@
     wheelCtx.stroke();
   }
 
+  function showPhase(phase) {
+    wheelPhase = phase;
+    document.getElementById('phase-member').style.display = phase === 'member' ? '' : 'none';
+    document.getElementById('phase-book').style.display = phase === 'book' ? '' : 'none';
+    document.getElementById('phase-decision').style.display = phase === 'decision' ? '' : 'none';
+    const sub = document.getElementById('wheel-modal-sub');
+    if (phase === 'member') sub.textContent = 'Step 1 — the wheel picks whose nomination gets chosen.';
+    else if (phase === 'book') sub.textContent = 'Step 2 — two spins to pick the two books.';
+    else sub.textContent = 'Step 3 — crown the Primary read.';
+  }
+
+  function closeWheel() {
+    document.getElementById('wheel-modal').classList.remove('open');
+  }
+
+  /* -------- Phase 1: Member Wheel -------- */
   function openWheel() {
     if (!rows.length) { alert('Add some books to the TBR list first!'); return; }
 
-    // Initialize the nominator filter to "all selected"
-    const members = [...new Set(rows.map(r => r.member))].sort();
-    wheelEnabledMembers = new Set(members);
-    renderWheelFilterChips(members);
+    const allMembersWithNoms = [...new Set(rows.map(r => r.member))].sort();
+    if (!allMembersWithNoms.length) { alert('No one has nominated anything yet.'); return; }
 
-    refreshWheelItems();
+    wheelEnabledMembers = new Set(allMembersWithNoms);
+    renderMemberFilterChips(allMembersWithNoms);
+
+    selectedMember = null;
+    picks = [];
+    decisionPrimaryIdx = null;
     wheelRotation = 0;
-    lastWinner = null;
 
-    document.getElementById('wheel-result').classList.remove('show');
-    document.getElementById('wheel-result').innerHTML = '';
-    document.getElementById('wheel-confirm').style.display = 'none';
-    document.getElementById('wheel-actions').style.display = '';
+    resetMemberPhaseUI();
+    showPhase('member');
     document.getElementById('wheel-modal').classList.add('open');
 
     setTimeout(() => {
-      setupWheelCanvas();
+      setupWheelCanvas('wheel-canvas');
+      refreshMemberWheelItems();
       drawWheel(wheelRotation);
     }, 60);
   }
 
-  function refreshWheelItems() {
-    wheelItems = rows.filter(r => wheelEnabledMembers.has(r.member));
+  function resetMemberPhaseUI() {
+    document.getElementById('member-result').classList.remove('show');
+    document.getElementById('member-result').innerHTML = '';
+    document.getElementById('member-confirm').style.display = 'none';
+    document.getElementById('member-actions').style.display = '';
+    document.getElementById('spin-member-btn').disabled = false;
   }
 
-  function renderWheelFilterChips(members) {
+  function refreshMemberWheelItems() {
+    const allMembersWithNoms = [...new Set(rows.map(r => r.member))];
+    wheelItems = allMembersWithNoms
+      .filter(m => wheelEnabledMembers.has(m))
+      .sort()
+      .map(name => ({ title: name, _memberName: name }));
+  }
+
+  function renderMemberFilterChips(members) {
     const counts = {};
     rows.forEach(r => counts[r.member] = (counts[r.member] || 0) + 1);
     const container = document.getElementById('wheel-filter-chips');
@@ -636,45 +713,275 @@
         if (wheelEnabledMembers.has(m)) wheelEnabledMembers.delete(m);
         else wheelEnabledMembers.add(m);
         chip.classList.toggle('active');
-        refreshWheelItems();
+        refreshMemberWheelItems();
         wheelRotation = 0;
         drawWheel(0);
-        // Clear any previous winner state when filter changes
-        document.getElementById('wheel-result').classList.remove('show');
-        document.getElementById('wheel-result').innerHTML = '';
-        document.getElementById('wheel-confirm').style.display = 'none';
-        document.getElementById('wheel-actions').style.display = '';
-        lastWinner = null;
+        resetMemberPhaseUI();
+        selectedMember = null;
       });
     });
   }
 
-  function closeWheel() {
-    document.getElementById('wheel-modal').classList.remove('open');
+  function spinMemberWheel() {
+    if (isSpinning) return;
+    if (!wheelItems.length) { alert('Enable at least one member above to spin.'); return; }
+    runSpin(() => {
+      // winner handler:
+      const winner = wheelItems[lastTargetIdx];
+      selectedMember = winner._memberName;
+      document.getElementById('winner-member-name').textContent = selectedMember;
+      document.getElementById('member-result').innerHTML = `
+        <div class="winner-label">The Wheel Says</div>
+        <div class="winner-title">${NSC.escapeHtml(selectedMember)}</div>
+        <div class="winner-author">Up next: pick two books from their nominations</div>
+      `;
+      requestAnimationFrame(() => {
+        document.getElementById('member-result').classList.add('show');
+        document.getElementById('member-confirm').style.display = '';
+        document.getElementById('member-actions').style.display = 'none';
+      });
+    }, 'spin-member-btn');
   }
 
-  function spinTheWheel() {
-    if (isSpinning || !wheelItems.length) {
-      if (!wheelItems.length) alert('Pick at least one nominator above to spin.');
+  function memberBackAction() {
+    resetMemberPhaseUI();
+    selectedMember = null;
+    document.getElementById('member-result').classList.remove('show');
+    document.getElementById('member-result').innerHTML = '';
+    setTimeout(() => spinMemberWheel(), 250);
+  }
+
+  function memberContinueAction() {
+    if (!selectedMember) return;
+    const memberBooks = rows.filter(r => r.member === selectedMember);
+    if (memberBooks.length < 2) {
+      alert(`${selectedMember} only has ${memberBooks.length} nomination. Need at least 2 to pick a Primary and Secondary. Add another nomination or spin a different member.`);
       return;
     }
-    isSpinning = true;
-    document.getElementById('spin-btn').disabled = true;
-    document.getElementById('wheel-result').classList.remove('show');
-    document.getElementById('wheel-confirm').style.display = 'none';
+    picks = [];
+    showPhase('book');
+    initBookPhase();
+  }
 
+  /* -------- Phase 2: Book Wheel (spins twice) -------- */
+  function initBookPhase() {
+    document.getElementById('picking-for-member').textContent = selectedMember;
+    document.getElementById('pick-progress').textContent = 'Spin 1 of 2';
+    document.getElementById('book-result').classList.remove('show');
+    document.getElementById('book-result').innerHTML = '';
+    document.getElementById('picked-so-far').innerHTML = '';
+    document.getElementById('spin-book-btn').disabled = false;
+    document.getElementById('spin-book-btn').innerHTML = '<span class="btn-icon-arrow">↻</span> Spin for Book 1';
+    wheelRotation = 0;
+
+    setTimeout(() => {
+      setupWheelCanvas('wheel-canvas-book');
+      refreshBookWheelItems();
+      drawWheel(wheelRotation);
+    }, 60);
+  }
+
+  function refreshBookWheelItems() {
+    const pickedIds = new Set(picks.map(p => p.id));
+    wheelItems = rows.filter(r => r.member === selectedMember && !pickedIds.has(r.id));
+  }
+
+  function spinBookWheel() {
+    if (isSpinning) return;
+    if (!wheelItems.length) return;
+    runSpin(() => {
+      const winner = wheelItems[lastTargetIdx];
+      picks.push(winner);
+
+      document.getElementById('book-result').innerHTML = `
+        <div class="winner-label">Pick ${picks.length}</div>
+        <div class="winner-title">${NSC.escapeHtml(winner.title)}</div>
+        <div class="winner-author">by ${NSC.escapeHtml(winner.author)}</div>
+      `;
+      requestAnimationFrame(() => {
+        document.getElementById('book-result').classList.add('show');
+      });
+      updatePickedSoFar();
+
+      if (picks.length === 1) {
+        // Prepare for second spin
+        document.getElementById('pick-progress').textContent = 'Spin 2 of 2';
+        document.getElementById('spin-book-btn').innerHTML = '<span class="btn-icon-arrow">↻</span> Spin for Book 2';
+        setTimeout(() => {
+          refreshBookWheelItems();
+          wheelRotation = 0;
+          drawWheel(wheelRotation);
+        }, 1200);
+      } else if (picks.length === 2) {
+        // Advance to decision
+        document.getElementById('spin-book-btn').disabled = true;
+        setTimeout(() => {
+          showPhase('decision');
+          initDecisionPhase();
+        }, 1600);
+      }
+    }, 'spin-book-btn');
+  }
+
+  function updatePickedSoFar() {
+    document.getElementById('picked-so-far').innerHTML = picks.map((p, i) => `
+      <div class="pick-slot">
+        <span class="pick-slot-num">${i + 1}</span>
+        <strong>${NSC.escapeHtml(p.title)}</strong>
+        <em>${NSC.escapeHtml(p.author)}</em>
+      </div>
+    `).join('');
+  }
+
+  /* -------- Phase 3: Decision -------- */
+  function initDecisionPhase() {
+    document.getElementById('decision-member').textContent = selectedMember;
+    decisionPrimaryIdx = null;
+
+    document.getElementById('decision-cards').innerHTML = picks.map((book, i) => `
+      <div class="decision-card" data-idx="${i}">
+        ${NSC.bookCoverHTML(book)}
+        <div class="decision-card-title">${NSC.escapeHtml(book.title)}</div>
+        <div class="decision-card-author">by ${NSC.escapeHtml(book.author)}</div>
+        <div class="decision-card-meta">${NSC.escapeHtml(book.genre)} · ${book.pages}p · ★ ${book.goodreads}</div>
+        <button class="btn btn-light decision-set-primary" data-idx="${i}">Make Primary</button>
+      </div>
+    `).join('');
+
+    document.querySelectorAll('.decision-set-primary').forEach(btn => {
+      btn.addEventListener('click', () => {
+        decisionPrimaryIdx = parseInt(btn.dataset.idx, 10);
+        updateDecisionUI();
+      });
+    });
+
+    updateDecisionUI();
+  }
+
+  function updateDecisionUI() {
+    document.querySelectorAll('.decision-card').forEach(card => {
+      const idx = parseInt(card.dataset.idx, 10);
+      card.classList.toggle('is-primary', idx === decisionPrimaryIdx);
+      card.classList.toggle('is-secondary', decisionPrimaryIdx !== null && idx !== decisionPrimaryIdx);
+      const btn = card.querySelector('.decision-set-primary');
+      if (idx === decisionPrimaryIdx) {
+        btn.innerHTML = '✓ Primary';
+        btn.disabled = true;
+      } else if (decisionPrimaryIdx !== null) {
+        btn.innerHTML = 'Secondary';
+        btn.disabled = true;
+      } else {
+        btn.innerHTML = 'Make Primary';
+        btn.disabled = false;
+      }
+    });
+
+    const status = document.getElementById('decision-status');
+    if (decisionPrimaryIdx !== null) {
+      status.innerHTML = `<em style="color: var(--dark-text-soft);">Primary: <strong style="color: var(--red-primary);">${NSC.escapeHtml(picks[decisionPrimaryIdx].title)}</strong> · Secondary: <strong style="color: var(--pink-medium);">${NSC.escapeHtml(picks[1 - decisionPrimaryIdx].title)}</strong></em>`;
+      document.getElementById('decision-confirm').disabled = false;
+    } else {
+      status.innerHTML = '<em style="color: var(--dark-text-mute);">Click "Make Primary" on the book you want as the main pick</em>';
+      document.getElementById('decision-confirm').disabled = true;
+    }
+  }
+
+  async function confirmDecision() {
+    if (decisionPrimaryIdx === null) return;
+    const primary = picks[decisionPrimaryIdx];
+    const secondary = picks[1 - decisionPrimaryIdx];
+    const confirmBtn = document.getElementById('decision-confirm');
+    const backBtn = document.getElementById('decision-back');
+    confirmBtn.disabled = true;
+    backBtn.disabled = true;
+    confirmBtn.innerHTML = 'Saving…';
+
+    try {
+      const bookCount = NSC.loadBooks().length;
+      const timestamp = Date.now();
+      const items = [
+        { row: primary, pickType: 'primary', idx: 0 },
+        { row: secondary, pickType: 'secondary', idx: 1 }
+      ];
+      for (const { row, pickType, idx } of items) {
+        const newBook = {
+          id: 'b-' + (timestamp + idx),
+          slug: NSC.slugify(row.title),
+          title: row.title,
+          author: row.author,
+          genre: row.genre,
+          pages: row.pages,
+          date: null,
+          location: null,
+          goodreads: row.goodreads,
+          ratings: {},
+          pickType,
+          coverClass: 'cover-' + (1 + ((bookCount + idx) % 8)),
+          coverEmblem: row.genre || (pickType === 'primary' ? 'Primary Pick' : 'Secondary Pick'),
+          questions: []
+        };
+        if (row.cover) newBook.cover = row.cover;
+        await NSC.saveBook(newBook);
+        await NSC.deleteTbrRow(row.id);
+      }
+
+      document.getElementById('decision-status').innerHTML = `
+        <div style="color: var(--pink-medium); margin: 1rem 0; font-family: 'Inter', sans-serif; font-weight: 600;">
+          Locked in! Both picks added to the Reads table.<br/>
+          <em style="font-weight: 400; color: var(--dark-text-soft);">Fill in the meeting date and location on All Reads when you have them.</em>
+        </div>
+      `;
+      setTimeout(() => {
+        document.getElementById('wheel-modal').classList.remove('open');
+      }, 2500);
+    } catch (e) {
+      console.error('Could not save picks:', e);
+      confirmBtn.disabled = false;
+      backBtn.disabled = false;
+      confirmBtn.innerHTML = '<span class="btn-icon-arrow">»</span> Confirm picks';
+      alert('Could not save — check your connection and try again.');
+    }
+  }
+
+  function decisionBackAction() {
+    picks = [];
+    decisionPrimaryIdx = null;
+    selectedMember = null;
+    showPhase('member');
+    resetMemberPhaseUI();
+    setTimeout(() => {
+      setupWheelCanvas('wheel-canvas');
+      refreshMemberWheelItems();
+      wheelRotation = 0;
+      drawWheel(wheelRotation);
+    }, 60);
+  }
+
+  /* -------- Shared spin runner -------- */
+  let lastTargetIdx = 0;
+  function runSpin(onComplete, buttonId) {
     const n = wheelItems.length;
+    if (!n) return;
+    isSpinning = true;
+    const btn = document.getElementById(buttonId);
+    if (btn) btn.disabled = true;
+
+    // Clear previous result for this phase
+    if (wheelPhase === 'member') {
+      document.getElementById('member-result').classList.remove('show');
+      document.getElementById('member-confirm').style.display = 'none';
+      document.getElementById('member-actions').style.display = '';
+    } else if (wheelPhase === 'book') {
+      document.getElementById('book-result').classList.remove('show');
+    }
+
     const sliceAngle = (2 * Math.PI) / n;
     const targetIdx = Math.floor(Math.random() * n);
+    lastTargetIdx = targetIdx;
 
-    // Pointer is at top of canvas (angle = -π/2 in canvas radians).
-    // Slice idx midpoint after rotation R sits at: idx*sliceAngle + sliceAngle/2 + R.
-    // We want that to equal -π/2 (mod 2π).
     const sliceMid = targetIdx * sliceAngle + sliceAngle / 2;
     let finalRotation = (-Math.PI / 2) - sliceMid;
-    // Small jitter so it doesn't always land dead center.
     finalRotation += (Math.random() - 0.5) * sliceAngle * 0.75;
-    // Spin forward at least 6 full turns.
     const minRotations = 6 + Math.random() * 2;
     const minTarget = wheelRotation + minRotations * 2 * Math.PI;
     while (finalRotation < minTarget) finalRotation += 2 * Math.PI;
@@ -687,120 +994,31 @@
     function animate(t) {
       const elapsed = t - startTime;
       const p = Math.min(elapsed / duration, 1);
-      // easeOutQuart for a long satisfying deceleration
       const eased = 1 - Math.pow(1 - p, 4);
       wheelRotation = startRot + delta * eased;
       drawWheel(wheelRotation);
       if (p < 1) {
         requestAnimationFrame(animate);
       } else {
-        showWinner(targetIdx);
         isSpinning = false;
-        document.getElementById('spin-btn').disabled = false;
+        if (btn) btn.disabled = false;
+        if (typeof onComplete === 'function') onComplete();
       }
     }
     requestAnimationFrame(animate);
-  }
-
-  function showWinner(idx) {
-    const w = wheelItems[idx];
-    lastWinner = w;
-    document.getElementById('wheel-result').innerHTML = `
-      <div class="winner-label">The Wheel Says</div>
-      <div class="winner-title">${NSC.escapeHtml(w.title)}</div>
-      <div class="winner-author">by ${NSC.escapeHtml(w.author)} · nominated by ${NSC.escapeHtml(w.member)}</div>
-    `;
-    requestAnimationFrame(() => {
-      document.getElementById('wheel-result').classList.add('show');
-      // Show Yes/No confirmation, hide normal action row
-      document.getElementById('wheel-confirm').style.display = '';
-      document.getElementById('wheel-actions').style.display = 'none';
-    });
-  }
-
-  function isoOneMonthFromToday() {
-    const d = new Date();
-    d.setMonth(d.getMonth() + 1);
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  }
-
-  async function confirmYes() {
-    if (!lastWinner) return;
-    const w = lastWinner;
-    const confirmYesBtn = document.getElementById('confirm-yes');
-    const confirmNoBtn = document.getElementById('confirm-no');
-    confirmYesBtn.disabled = true;
-    confirmNoBtn.disabled = true;
-    confirmYesBtn.innerHTML = 'Saving…';
-
-    try {
-      // 1) Add to the books collection as the next read (per-doc write, safe under concurrency).
-      //    Date and Where intentionally left blank — the user fills these in
-      //    when the meeting is scheduled. They flow from All Reads to Shelf
-      //    automatically because both pages read the same `books` collection.
-      const bookCount = NSC.loadBooks().length;
-      const newBook = {
-        id: 'b-' + Date.now(),
-        slug: NSC.slugify(w.title),
-        title: w.title,
-        author: w.author,
-        genre: w.genre,
-        pages: w.pages,
-        date: null,
-        location: null,
-        goodreads: w.goodreads,
-        ratings: {},
-        coverClass: 'cover-' + (1 + (bookCount % 8)),
-        coverEmblem: w.genre || 'Next Read',
-        questions: []
-      };
-      if (w.cover) newBook.cover = w.cover;
-      await NSC.saveBook(newBook);
-
-      // 2) Remove the chosen book from the TBR list (per-doc delete)
-      await NSC.deleteTbrRow(w.id);
-
-      // 3) Confirmation + close
-      document.getElementById('wheel-confirm').innerHTML = `
-        <div class="wheel-confirm-q" style="color: var(--pink-medium);">
-          Locked in! <strong>${NSC.escapeHtml(w.title)}</strong> is the next read.
-        </div>
-        <p style="color: var(--dark-text-soft); font-size: 0.88rem; margin: 0;">
-          Cover, title, author, genre, pages, and Goodreads rating carry through to the Home page, All Reads table, and The Shelf. Fill in the meeting date and location on the All Reads table when they're set.
-        </p>
-      `;
-      setTimeout(() => {
-        document.getElementById('wheel-modal').classList.remove('open');
-      }, 2500);
-    } catch (e) {
-      console.error('Could not set next read:', e);
-      confirmYesBtn.disabled = false;
-      confirmNoBtn.disabled = false;
-      confirmYesBtn.innerHTML = '<span class="btn-icon-arrow">»</span> Yes, set as next read';
-      alert('Could not save — check your connection and try again.');
-    }
-  }
-
-  function confirmNo() {
-    document.getElementById('wheel-confirm').style.display = 'none';
-    document.getElementById('wheel-actions').style.display = '';
-    document.getElementById('wheel-result').classList.remove('show');
-    document.getElementById('wheel-result').innerHTML = '';
-    lastWinner = null;
-    // Auto-spin again after the result UI collapses
-    setTimeout(() => { spinTheWheel(); }, 300);
   }
 
   document.getElementById('open-wheel').addEventListener('click', openWheel);
   document.getElementById('wheel-close').addEventListener('click', closeWheel);
   document.getElementById('wheel-cancel').addEventListener('click', closeWheel);
   document.getElementById('wheel-modal').addEventListener('click', (e) => { if (e.target.id === 'wheel-modal') closeWheel(); });
-  document.getElementById('spin-btn').addEventListener('click', spinTheWheel);
-  document.getElementById('confirm-yes').addEventListener('click', confirmYes);
-  document.getElementById('confirm-no').addEventListener('click', confirmNo);
+  document.getElementById('spin-member-btn').addEventListener('click', spinMemberWheel);
+  document.getElementById('member-back').addEventListener('click', memberBackAction);
+  document.getElementById('member-continue').addEventListener('click', memberContinueAction);
+  document.getElementById('spin-book-btn').addEventListener('click', spinBookWheel);
+  document.getElementById('book-back').addEventListener('click', decisionBackAction);
+  document.getElementById('decision-back').addEventListener('click', decisionBackAction);
+  document.getElementById('decision-confirm').addEventListener('click', confirmDecision);
 })();
 </script>
 </body>

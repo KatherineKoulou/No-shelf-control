@@ -1679,6 +1679,139 @@ table.reads-table { width: 100%; border-collapse: separate; border-spacing: 0; m
   margin-top: 0.5rem;
   text-align: center;
 }
+
+/* Multi-phase wheel: shared header + progress + picked-so-far + decision cards */
+.wheel-phase-header {
+  text-align: center;
+  margin-bottom: 1rem;
+  color: var(--dark-text);
+  font-family: 'Inter', sans-serif;
+  font-size: 1rem;
+}
+.wheel-phase-header strong { color: var(--pink-medium); font-weight: 700; }
+.wheel-phase-header .pick-progress {
+  margin-top: 0.4rem;
+  font-size: 0.72rem;
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  color: var(--dark-text-mute);
+  font-weight: 700;
+}
+.picked-so-far {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 1rem 0 0.5rem;
+}
+.pick-slot {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid var(--dark-border);
+  border-radius: 10px;
+  padding: 0.65rem 0.95rem;
+  min-width: 170px;
+  color: var(--dark-text);
+  text-align: left;
+}
+.pick-slot-num {
+  display: inline-block;
+  background: var(--pink-medium);
+  color: var(--dark-1);
+  border-radius: 999px;
+  min-width: 20px;
+  height: 20px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.7rem;
+  line-height: 20px;
+  padding: 0 6px;
+  margin-right: 0.45rem;
+}
+.pick-slot strong {
+  display: inline;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--blush-bg);
+}
+.pick-slot em {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.78rem;
+  color: var(--dark-text-soft);
+  font-family: 'Playfair Display', serif;
+}
+
+/* Decision cards */
+.decision-cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  margin: 1rem 0;
+}
+.decision-card {
+  background: rgba(255, 255, 255, 0.04);
+  border: 2px solid var(--dark-border);
+  border-radius: 14px;
+  padding: 1.25rem 1rem;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.5rem;
+  transition: border-color 0.2s, background 0.2s, transform 0.2s;
+}
+.decision-card:hover {
+  transform: translateY(-2px);
+}
+.decision-card.is-primary {
+  border-color: var(--red-primary);
+  background: rgba(183, 59, 54, 0.12);
+}
+.decision-card.is-secondary {
+  border-color: var(--pink-medium);
+  background: rgba(232, 166, 160, 0.08);
+}
+.decision-card .book-cover {
+  max-width: 110px;
+  width: 110px;
+  border-radius: 4px;
+  flex-shrink: 0;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.3);
+}
+.decision-card-title {
+  font-family: 'Inter', sans-serif;
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--dark-text);
+  line-height: 1.2;
+  margin-top: 0.3rem;
+}
+.decision-card-author {
+  font-family: 'Playfair Display', serif;
+  font-style: italic;
+  color: var(--dark-text-soft);
+  font-size: 0.88rem;
+}
+.decision-card-meta {
+  font-size: 0.74rem;
+  color: var(--dark-text-mute);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.decision-card .btn {
+  margin-top: 0.5rem;
+  width: 100%;
+  justify-content: center;
+}
+#decision-status {
+  text-align: center;
+  margin: 1rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+@media (max-width: 600px) {
+  .decision-cards { grid-template-columns: 1fr; gap: 0.75rem; }
+  .decision-card .book-cover { max-width: 90px; width: 90px; }
+}
 .wheel-confirm .wheel-confirm-q {
   font-family: 'Inter', sans-serif;
   font-weight: 600;
