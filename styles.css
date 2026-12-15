@@ -1772,11 +1772,11 @@ table.reads-table { width: 100%; border-collapse: separate; border-spacing: 0; m
   background: rgba(232, 166, 160, 0.08);
 }
 .decision-card .book-cover {
-  max-width: 110px;
-  width: 110px;
+  max-width: 80px;
+  width: 80px;
   border-radius: 4px;
   flex-shrink: 0;
-  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.3);
 }
 .decision-card-title {
   font-family: 'Inter', sans-serif;
@@ -1810,7 +1810,7 @@ table.reads-table { width: 100%; border-collapse: separate; border-spacing: 0; m
 }
 @media (max-width: 600px) {
   .decision-cards { grid-template-columns: 1fr; gap: 0.75rem; }
-  .decision-card .book-cover { max-width: 90px; width: 90px; }
+  .decision-card .book-cover { max-width: 70px; width: 70px; }
 }
 .wheel-confirm .wheel-confirm-q {
   font-family: 'Inter', sans-serif;
