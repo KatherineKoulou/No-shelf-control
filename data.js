@@ -415,26 +415,27 @@ window.NSC = (function () {
       booksCol = db.collection('books');
       tbrCol = db.collection('tbr');
       membersCol = db.collection('members');
+      const metaCol = db.collection('_meta');
 
-      // Seed the database the first time anyone loads the site.
-      const [booksSnap, tbrSnap, membersSnap] = await Promise.all([
-        booksCol.limit(1).get(),
-        tbrCol.limit(1).get(),
-        membersCol.limit(1).get()
-      ]);
-      if (booksSnap.empty) {
+      // Seed the database ONLY on the very first load ever. A sentinel doc in
+      // the _meta collection records that seeding has happened.
+      //
+      // DOUBLE SAFETY: even if the marker is missing, we only write the
+      // INITIAL_* data to collections that are *actually empty*. An existing
+      // deployment that already has books/tbr/members will NEVER be overwritten
+      // by the seed, even on a fresh install of this code.
+      const seedMarker = await metaCol.doc('initial-seed').get();
+      if (!seedMarker.exists) {
+        const [booksSnap, tbrSnap, membersSnap] = await Promise.all([
+          booksCol.limit(1).get(),
+          tbrCol.limit(1).get(),
+          membersCol.limit(1).get()
+        ]);
         const batch = db.batch();
-        INITIAL_BOOKS.forEach(b => batch.set(booksCol.doc(b.id), b));
-        await batch.commit();
-      }
-      if (tbrSnap.empty) {
-        const batch = db.batch();
-        INITIAL_TBR.forEach(r => batch.set(tbrCol.doc(r.id), r));
-        await batch.commit();
-      }
-      if (membersSnap.empty) {
-        const batch = db.batch();
-        INITIAL_MEMBERS.forEach(m => batch.set(membersCol.doc(m.id), m));
+        if (booksSnap.empty)   INITIAL_BOOKS.forEach(b   => batch.set(booksCol.doc(b.id), b));
+        if (tbrSnap.empty)     INITIAL_TBR.forEach(r     => batch.set(tbrCol.doc(r.id), r));
+        if (membersSnap.empty) INITIAL_MEMBERS.forEach(m => batch.set(membersCol.doc(m.id), m));
+        batch.set(metaCol.doc('initial-seed'), { seededAt: Date.now() });
         await batch.commit();
       }
 
@@ -481,47 +482,30 @@ window.NSC = (function () {
   function loadMembers() { return membersCache.map(m => ({ ...m, answers: { ...(m.answers || {}) } })); }
   function memberQuestions() { return MEMBER_QUESTIONS.slice(); }
 
-  /* ---------- Writes (per-document, resilient) ----------
-     Each document is written individually so a single bad doc (e.g. an
-     oversized cover) cannot take down the entire collection's writes. Failures
-     are surfaced via a thrown error that lists every document that failed. */
+  /* ---------- Writes (per-document, upsert only) ----------
+     Each document is written individually so a single bad doc cannot take down
+     the entire collection's writes. These functions NEVER delete anything — if
+     the passed array is shorter than the current collection, the extras stay
+     put. Use deleteBook / deleteTbrRow to explicitly remove a document. */
   async function saveBooks(books) {
     if (!db) throw new Error('NSC not initialized — call NSC.init() first.');
-    const newIds = new Set(books.map(b => b.id));
-    const toDelete = booksCache.filter(b => !newIds.has(b.id));
-
     const writeResults = await Promise.allSettled(
       books.map(b => booksCol.doc(b.id).set(stripUndefined(b)))
     );
-    const deleteResults = await Promise.allSettled(
-      toDelete.map(b => booksCol.doc(b.id).delete())
-    );
-
-    const failures = [
-      ...writeResults.map((r, i) => r.status === 'rejected' ? { kind: 'write', book: books[i], error: r.reason } : null),
-      ...deleteResults.map((r, i) => r.status === 'rejected' ? { kind: 'delete', book: toDelete[i], error: r.reason } : null)
-    ].filter(Boolean);
-
+    const failures = writeResults
+      .map((r, i) => r.status === 'rejected' ? { kind: 'write', book: books[i], error: r.reason } : null)
+      .filter(Boolean);
     if (failures.length) reportSaveFailures('books', failures);
   }
 
   async function saveTbr(rows) {
     if (!db) throw new Error('NSC not initialized — call NSC.init() first.');
-    const newIds = new Set(rows.map(r => r.id));
-    const toDelete = tbrCache.filter(r => !newIds.has(r.id));
-
     const writeResults = await Promise.allSettled(
       rows.map(r => tbrCol.doc(r.id).set(stripUndefined(r)))
     );
-    const deleteResults = await Promise.allSettled(
-      toDelete.map(r => tbrCol.doc(r.id).delete())
-    );
-
-    const failures = [
-      ...writeResults.map((r, i) => r.status === 'rejected' ? { kind: 'write', book: rows[i], error: r.reason } : null),
-      ...deleteResults.map((r, i) => r.status === 'rejected' ? { kind: 'delete', book: toDelete[i], error: r.reason } : null)
-    ].filter(Boolean);
-
+    const failures = writeResults
+      .map((r, i) => r.status === 'rejected' ? { kind: 'write', book: rows[i], error: r.reason } : null)
+      .filter(Boolean);
     if (failures.length) reportSaveFailures('tbr', failures);
   }
 
